@@ -196,6 +196,7 @@ systemd.services.mx002 = {
   # ---------------------------------------------------------------------------
 
   programs.steam.enable = true;
+  programs.nix-ld.enable = true;
 
 
   # ---------------------------------------------------------------------------
@@ -301,6 +302,7 @@ systemd.services.mx002 = {
     networkmanagerapplet
     swayosd
     heroic
+    claude-code
 
 
     # -------------------------------------------------------------------------
