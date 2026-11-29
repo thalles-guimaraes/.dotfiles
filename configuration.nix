@@ -291,6 +291,8 @@ systemd.services.mx002 = {
     # Hyprland
     # -------------------------------------------------------------------------
 
+    scrcpy
+    android-tools
     hyprpaper
     hypridle
     libnotify
