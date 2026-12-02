@@ -388,6 +388,7 @@ in
     android-tools
     pulseaudio   # fornece o pactl (funciona junto com o PipeWire)
     pavucontrol
+    rnote
 
 
     # -------------------------------------------------------------------------
