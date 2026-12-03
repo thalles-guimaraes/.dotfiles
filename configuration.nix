@@ -445,6 +445,7 @@ in
     python3Packages.pyserial
     baobab
     gparted
+    telegram-desktop
   ];
 
 
