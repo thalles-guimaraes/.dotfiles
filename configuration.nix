@@ -22,20 +22,42 @@ let
   # KEY_ENTER, KEY_ESC, KEY_DELETE, KEY_MINUS, KEY_EQUAL,
   # KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_LEFTALT ...
   # Lista vazia [ ] = botão desativado.
-  # Botões que não aparecem aqui mantêm a função original do driver.
   mx002Buttons = {
     "9"  = [ "KEY_P" ];                                 # 1º (E)      → Lápis
     "12" = [ "KEY_E" ];                                 # 2º (B)      → Seleção
     "7"  = [ "KEY_V" ];                                 # 3º (CTRL-)  → Borracha
     "8"  = [ "KEY_SPACE" ];                             # 4º (CTRL+)  → Segurar = mover a tela
-    "6"  = [ "KEY_LEFTCTRL" "KEY_Z" ];                  # 5º ([)      → Desfazer
-    "13" = [ "KEY_LEFTCTRL" "KEY_LEFTSHIFT" "KEY_Z" ];  # 6º (])      → Refazer
+    "6"  = [ "KEY_LEFTCTRL" "KEY_KPMINUS" ];            # 5º ([)      → Ctrl - (zoom out)
+    "13" = [ "KEY_LEFTCTRL" "KEY_KPPLUS" ];             # 6º (])      → Ctrl + (zoom in)
+    "4"  = [ "KEY_SCROLLDOWN" ];                        # rolar p/ baixo (padrão)
+    "5"  = [ "KEY_SCROLLUP" ];                          # rolar p/ cima  (padrão)
+    "0"  = [ "KEY_TAB" ];                               # TAB            (padrão)
+    "1"  = [ "KEY_SPACE" ];                             # SPACE          (padrão)
+    "3"  = [ "KEY_LEFTCTRL" ];                          # CTRL           (padrão)
+    "2"  = [ "KEY_LEFTALT" ];                           # ALT            (padrão)
   };
 
-  # Gera as linhas em Rust a partir da tabela acima
+  # Botões da caneta → teclas
+  # Os dois ("4" e "6") precisam estar sempre aqui, senão o driver trava.
+  # Aceita só teclas de teclado (KEY_...), que são enviadas pelo teclado virtual.
+  mx002PenButtons = {
+    "4" = [ "KEY_E" ];
+    "6" = [ "KEY_P" ];
+  };
+
+  # Gera os trechos em Rust a partir das tabelas acima
+  keysToRust = keys: "vec![${builtins.concatStringsSep ", " (map (k: "Key::${k}") keys)}]";
+
   mx002Overrides = builtins.concatStringsSep "\n" (map (id:
-    "            (${id}, vec![${builtins.concatStringsSep ", " (map (k: "Key::${k}") mx002Buttons.${id})}]),"
+    "            (${id}, ${keysToRust mx002Buttons.${id}}),"
   ) (builtins.attrNames mx002Buttons));
+
+  mx002PenMap = builtins.concatStringsSep ", " (map (id:
+    "(${id}, ${keysToRust mx002PenButtons.${id}})"
+  ) (builtins.attrNames mx002PenButtons));
+
+  mx002PenKeys = builtins.concatStringsSep ", "
+    (map (k: "Key::${k}") (builtins.concatLists (builtins.attrValues mx002PenButtons)));
 
   # Driver da mesa digitalizadora Multilaser MX002
   # https://github.com/marvinbelfort/mx002_linux_driver
@@ -50,11 +72,18 @@ let
       hash = "sha256-HZkXBBe5+uzcLLpmSfIFPYJSsLU6G9xdqN7Q8tJgmQ4=";
     };
 
-    # Aplica os botões personalizados por cima dos padrões do driver
+    # Aplica os botões personalizados por cima dos padrões do driver.
+    # Os botões da caneta deixam de ser cliques da caneta (BTN_STYLUS) e passam
+    # a enviar teclas pelo teclado virtual (a caneta não consegue enviar teclas).
     postPatch = ''
       substituteInPlace src/virtual_device.rs \
         --replace-fail "(13, vec![Key::KEY_RIGHTBRACE])," "(13, vec![Key::KEY_RIGHTBRACE]),
-      ${mx002Overrides}"
+      ${mx002Overrides}" \
+        --replace-fail "[(4, vec![Key::BTN_STYLUS]), (6, vec![Key::BTN_STYLUS2])]" "[${mx002PenMap}]" \
+        --replace-fail "for key in tablet_emitted_keys {" "for key in tablet_emitted_keys.iter().chain([${mx002PenKeys}].iter()) {" \
+        --replace-fail "for key in pen_emitted_keys {" "let _ = pen_emitted_keys; for key in &[Key::BTN_STYLUS, Key::BTN_STYLUS2] {"
+
+      sed -i '/fn raw_pen_buttons_to_pen_key_events/,$ s/self\.virtual_pen$/self.virtual_keyboard/' src/virtual_device.rs
     '';
 
     cargoLock.lockFile = "${src}/Cargo.lock";
@@ -62,6 +91,15 @@ let
     nativeBuildInputs = [ pkgs.pkg-config ];
     buildInputs = [ pkgs.libusb1 ];
   };
+
+  # Script para reiniciar a mesa sem reiniciar o PC (usado no atalho do Hyprland)
+  # Roda com: sudo /run/current-system/sw/bin/reset-mesa
+  reset-mesa = pkgs.writeShellScriptBin "reset-mesa" ''
+    ${pkgs.usbutils}/bin/usbreset 08f2:6811
+    ${pkgs.kmod}/bin/modprobe -r hid_uclogic
+    ${pkgs.kmod}/bin/modprobe hid_uclogic
+    ${config.systemd.package}/bin/systemctl restart mx002.service
+  '';
 in
 {
 
@@ -265,6 +303,15 @@ in
 
   security.polkit.enable = true;
 
+  # Permite rodar o reset da mesa sem senha (necessário para o atalho)
+  security.sudo.extraRules = [{
+    users = [ "thallesnote" ];
+    commands = [{
+      command = "/run/current-system/sw/bin/reset-mesa";
+      options = [ "NOPASSWD" ];
+    }];
+  }];
+
 
   # ---------------------------------------------------------------------------
   # Steam
@@ -446,6 +493,8 @@ in
     baobab
     gparted
     telegram-desktop
+    usbutils     # lsusb, usbreset
+    reset-mesa   # script de reset da mesa (definido no "let" lá em cima)
   ];
 
 
