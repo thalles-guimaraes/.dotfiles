@@ -112,13 +112,21 @@ in
 
 
   # ---------------------------------------------------------------------------
-  # Webcam virtual (câmera do celular via scrcpy)
+  # Módulos do kernel
   # ---------------------------------------------------------------------------
 
+  # Webcam virtual (câmera do celular via scrcpy)
   boot.extraModulePackages = with config.boot.kernelPackages; [ v4l2loopback ];
   boot.kernelModules = [ "v4l2loopback" ];
+
+  # Opções dos módulos:
+  #   v4l2loopback → webcam virtual
+  #   rtw88_*      → desativa a economia de energia do Wi-Fi (RTL8821CE),
+  #                  que derrubava a conexão com o PC parado
   boot.extraModprobeConfig = ''
     options v4l2loopback devices=1 video_nr=9 card_label="Camera do celular" exclusive_caps=1
+    options rtw88_pci disable_aspm=y
+    options rtw88_core disable_lps_deep=y
   '';
 
 
@@ -127,6 +135,9 @@ in
   # ---------------------------------------------------------------------------
 
   networking.networkmanager.enable = true;
+
+  # Evita quedas do Wi-Fi quando o PC fica parado
+  networking.networkmanager.wifi.powersave = false;
 
 
   # ---------------------------------------------------------------------------
